@@ -28,7 +28,9 @@ export class HoloDmd {
       min-width: 320px;
       max-width: 400px;
       padding: 10px 18px;
-      background: rgba(4, 12, 24, 0.84);
+      background:
+        repeating-linear-gradient(0deg, rgba(0,240,255,0.03) 0px, rgba(0,240,255,0.03) 1px, transparent 1px, transparent 3px),
+        rgba(4, 12, 24, 0.86);
       border: 1px solid rgba(57, 255, 20, 0.45);
       border-radius: 10px;
       box-shadow: 0 0 28px rgba(57, 255, 20, 0.18), inset 0 0 18px rgba(0, 240, 255, 0.08);

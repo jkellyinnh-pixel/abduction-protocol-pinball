@@ -8,7 +8,7 @@ import { SpinnerSystem } from './SpinnerSystem';
 import { ChannelAndLaneSystem } from './ChannelAndLane';
 import { RampAndSlideSystem } from './RampAndSlide';
 import { UfoCenterpiece } from './UfoCenterpiece';
-import { ParticleBurstManager } from '../engine/AssetFactory';
+import { ParticleBurstManager, PlayfieldInsertManager } from '../engine/AssetFactory';
 
 export interface PlungerHandle {
   update(dt: number, charging: boolean, released: boolean, ballBody: RAPIER.RigidBody): number;
@@ -34,6 +34,7 @@ export interface TableBuildResult {
   ramps: RampAndSlideSystem;
   ufo: UfoCenterpiece;
   particles: ParticleBurstManager;
+  inserts: PlayfieldInsertManager;
   toggleGlass: () => boolean;
   setGlassEnabled: (enabled: boolean) => void;
   updateVisuals: (dt: number) => void;
@@ -68,6 +69,9 @@ export class TableBuilder {
     this.buildDrainSensor(onDrain);
 
     const particles = new ParticleBurstManager(this.scene);
+    const inserts = new PlayfieldInsertManager(this.scene);
+    this.buildPlayfieldInsertsAndPosts(inserts);
+    this.buildCabinetBackbox();
 
     const bumpers = new BumperCluster(this.scene, this.physics);
     bumpers.build(getBallByCollider, (id) => {
@@ -141,6 +145,7 @@ export class TableBuilder {
       ramps,
       ufo,
       particles,
+      inserts,
       toggleGlass,
       setGlassEnabled,
       updateVisuals,
@@ -153,16 +158,16 @@ export class TableBuilder {
     canvas.height = 2048;
     const ctx = canvas.getContext('2d')!;
 
-    // Deep obsidian base
+    // Deep obsidian space base
     const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
-    grad.addColorStop(0, '#050916');
-    grad.addColorStop(0.5, '#080e22');
-    grad.addColorStop(1, '#040711');
+    grad.addColorStop(0, '#040814');
+    grad.addColorStop(0.45, '#091229');
+    grad.addColorStop(1, '#040710');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    // Subtle alien hex/grid lines
-    ctx.strokeStyle = 'rgba(0, 240, 255, 0.08)';
+    // Subtle alien circuit grid
+    ctx.strokeStyle = 'rgba(0, 240, 255, 0.06)';
     ctx.lineWidth = 2;
     const step = 64;
     for (let x = 0; x <= canvas.width; x += step) {
@@ -178,22 +183,59 @@ export class TableBuilder {
       ctx.stroke();
     }
 
-    // Center alien crop-circle emblem
+    // Glowing crop-circle sacred geometry in lower-center playfield
     const cx = canvas.width * 0.46;
-    const cy = canvas.height * 0.48;
-    ctx.strokeStyle = 'rgba(0, 240, 255, 0.25)';
+    const cy = canvas.height * 0.72;
+    ctx.strokeStyle = 'rgba(0, 240, 255, 0.24)';
     ctx.lineWidth = 4;
-    for (const r of [140, 210, 280]) {
+    for (const r of [110, 165, 220]) {
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.stroke();
     }
-
-    ctx.strokeStyle = 'rgba(255, 0, 170, 0.22)';
+    ctx.strokeStyle = 'rgba(255, 0, 170, 0.26)';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(cx, cy, 175, 0.2, Math.PI * 1.6);
+    ctx.arc(cx, cy, 138, 0.2, Math.PI * 1.65);
     ctx.stroke();
+
+    // U - F - O top rollover lane labels
+    const toCanvasX = (wx: number) => ((wx + PLAYFIELD_CONFIG.width / 2) / PLAYFIELD_CONFIG.width) * canvas.width;
+    const toCanvasZ = (wz: number) => ((wz + PLAYFIELD_CONFIG.length / 2) / PLAYFIELD_CONFIG.length) * canvas.height;
+
+    ctx.font = 'bold 42px Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const ufoCoords = [
+      { ch: 'U', x: -0.95 },
+      { ch: 'F', x: -0.25 },
+      { ch: 'O', x: 0.45 },
+    ];
+    for (const u of ufoCoords) {
+      ctx.fillStyle = 'rgba(57, 255, 20, 0.85)';
+      ctx.fillText(u.ch, toCanvasX(u.x), toCanvasZ(-4.1));
+    }
+
+    // Playfield zone callout decals
+    ctx.font = 'bold 26px Consolas, monospace';
+    ctx.fillStyle = 'rgba(0, 240, 255, 0.72)';
+    ctx.fillText('ABDUCTION RAMP', toCanvasX(1.15), toCanvasZ(-0.25));
+
+    ctx.fillStyle = 'rgba(57, 255, 20, 0.72)';
+    ctx.fillText('MOTHERSHIP', toCanvasX(-0.24), toCanvasZ(0.28));
+    ctx.fillText('LOCK', toCanvasX(-0.24), toCanvasZ(0.55));
+
+    ctx.fillStyle = 'rgba(255, 0, 170, 0.75)';
+    ctx.fillText('BALL SAVE', toCanvasX(-0.24), toCanvasZ(5.15));
+
+    ctx.font = 'bold 20px Consolas, monospace';
+    ctx.fillStyle = 'rgba(255, 170, 0, 0.75)';
+    ctx.fillText('KICKBACK', toCanvasX(-2.78), toCanvasZ(3.55));
+
+    // Apron branding
+    ctx.font = 'bold 34px Consolas, monospace';
+    ctx.fillStyle = 'rgba(0, 240, 255, 0.42)';
+    ctx.fillText('ABDUCTION PROTOCOL', toCanvasX(-0.24), toCanvasZ(5.68));
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -506,6 +548,112 @@ export class TableBuilder {
     return flippers;
   }
 
+  private buildPlayfieldInsertsAndPosts(inserts: PlayfieldInsertManager): void {
+    // Ball Save pulsing insert between main flippers
+    inserts.addCircleInsert(-0.24, 4.82, 0.16, PLAYFIELD_CONFIG.colors.magenta, 'ballSave', 0);
+
+    // Lock 1, 2, 3 inserts in front of UFO Mothership
+    inserts.addCircleInsert(-0.56, 0.75, 0.11, PLAYFIELD_CONFIG.colors.plasmaGreen, 'lock', 0);
+    inserts.addCircleInsert(-0.24, 0.82, 0.11, PLAYFIELD_CONFIG.colors.plasmaGreen, 'lock', 1);
+    inserts.addCircleInsert(0.08, 0.75, 0.11, PLAYFIELD_CONFIG.colors.plasmaGreen, 'lock', 2);
+
+    // Chasing Ramp & Orbit chevron arrows
+    inserts.addChevronInsert(1.05, 0.55, -0.15, 0.9, PLAYFIELD_CONFIG.colors.cyan, 'rampArrow', 0);
+    inserts.addChevronInsert(1.12, 0.10, -0.15, 0.9, PLAYFIELD_CONFIG.colors.cyan, 'rampArrow', 1);
+    inserts.addChevronInsert(1.18, -0.35, -0.15, 0.9, PLAYFIELD_CONFIG.colors.cyan, 'rampArrow', 2);
+
+    inserts.addChevronInsert(-2.72, -1.2, 0.0, 0.8, PLAYFIELD_CONFIG.colors.amber, 'orbitArrow', 0);
+    inserts.addChevronInsert(-2.72, -1.6, 0.0, 0.8, PLAYFIELD_CONFIG.colors.amber, 'orbitArrow', 1);
+    inserts.addChevronInsert(2.24, -1.3, 0.0, 0.8, PLAYFIELD_CONFIG.colors.amber, 'orbitArrow', 2);
+
+    // Mechanical rubber bumper posts at key lane corners
+    const postSpecs = [
+      { x: -2.46, z: 2.7, c: PLAYFIELD_CONFIG.colors.cyan },
+      { x: 1.98, z: 2.7, c: PLAYFIELD_CONFIG.colors.magenta },
+      { x: -2.02, z: 3.05, c: PLAYFIELD_CONFIG.colors.cyan },
+      { x: 1.54, z: 3.05, c: PLAYFIELD_CONFIG.colors.magenta },
+      { x: -2.32, z: -1.55, c: PLAYFIELD_CONFIG.colors.amber },
+      { x: 1.86, z: -1.55, c: PLAYFIELD_CONFIG.colors.amber },
+    ];
+    for (const p of postSpecs) {
+      this.physics.createStaticCylinder(0.22, 0.09, p.x, 0.22, p.z, 0.75);
+      const post = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.095, 0.44, 14),
+        new THREE.MeshStandardMaterial({ color: 0xdbe8f5, metalness: 0.9, roughness: 0.15 })
+      );
+      post.position.set(p.x, 0.22, p.z);
+      this.scene.add(post);
+
+      const rubber = new THREE.Mesh(
+        new THREE.TorusGeometry(0.09, 0.028, 8, 16),
+        new THREE.MeshStandardMaterial({
+          color: p.c,
+          emissive: p.c,
+          emissiveIntensity: 1.4,
+          roughness: 0.4,
+        })
+      );
+      rubber.rotation.x = Math.PI / 2;
+      rubber.position.set(p.x, 0.18, p.z);
+      this.scene.add(rubber);
+    }
+  }
+
+  private buildCabinetBackbox(): void {
+    const { width, length } = PLAYFIELD_CONFIG;
+    const backboxZ = -length / 2 - 0.55;
+
+    const cabinetMat = new THREE.MeshStandardMaterial({
+      color: 0x0b101d,
+      metalness: 0.75,
+      roughness: 0.3,
+    });
+
+    // Backbox housing
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(width + 0.7, 2.5, 0.7), cabinetMat);
+    housing.position.set(0, 1.45, backboxZ);
+    this.scene.add(housing);
+
+    // Illuminated Translite Marquee
+    const marqueeCanvas = document.createElement('canvas');
+    marqueeCanvas.width = 1024;
+    marqueeCanvas.height = 384;
+    const ctx = marqueeCanvas.getContext('2d')!;
+    const bg = ctx.createLinearGradient(0, 0, 1024, 384);
+    bg.addColorStop(0, '#041226');
+    bg.addColorStop(0.5, '#12082e');
+    bg.addColorStop(1, '#041226');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 1024, 384);
+
+    ctx.strokeStyle = '#00f0ff';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(14, 14, 996, 356);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 84px Consolas, monospace';
+    ctx.fillStyle = '#00f0ff';
+    ctx.shadowColor = '#00f0ff';
+    ctx.shadowBlur = 24;
+    ctx.fillText('ABDUCTION PROTOCOL', 512, 165);
+
+    ctx.font = 'bold 34px Consolas, monospace';
+    ctx.fillStyle = '#39ff14';
+    ctx.shadowColor = '#39ff14';
+    ctx.shadowBlur = 16;
+    ctx.fillText('MOTHERSHIP PINBALL // INSERT COIN', 512, 265);
+
+    const tex = new THREE.CanvasTexture(marqueeCanvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const marquee = new THREE.Mesh(
+      new THREE.PlaneGeometry(width + 0.35, 2.1),
+      new THREE.MeshBasicMaterial({ map: tex })
+    );
+    marquee.position.set(0, 1.5, backboxZ + 0.36);
+    this.scene.add(marquee);
+  }
+
   private buildCabinetSiderailsAndGlass(): THREE.Mesh {
     const { width, length } = PLAYFIELD_CONFIG;
     const siderailMat = new THREE.MeshStandardMaterial({
@@ -571,6 +719,23 @@ export class TableBuilder {
     plungerMesh.castShadow = true;
     this.scene.add(plungerMesh);
 
+    // Shooter rod & spring coil behind the plunger head
+    const rodMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.03, 0.03, 1.4, 10),
+      new THREE.MeshStandardMaterial({ color: 0xdbe8f5, metalness: 0.95, roughness: 0.12 })
+    );
+    rodMesh.rotation.x = Math.PI / 2;
+    rodMesh.position.set(laneCenterX, 0.2, restZ + 0.7);
+    this.scene.add(rodMesh);
+
+    const springMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.08, 0.9, 12),
+      new THREE.MeshStandardMaterial({ color: 0x8aa4c2, metalness: 0.85, roughness: 0.25, wireframe: true })
+    );
+    springMesh.rotation.x = Math.PI / 2;
+    springMesh.position.set(laneCenterX, 0.2, restZ + 0.55);
+    this.scene.add(springMesh);
+
     let charge = 0;
 
     return {
@@ -598,6 +763,9 @@ export class TableBuilder {
         const currentZ = restZ + charge * maxPull;
         plungerBody.setNextKinematicTranslation({ x: laneCenterX, y: 0.2, z: currentZ });
         plungerMesh.position.set(laneCenterX, 0.2, currentZ);
+        rodMesh.position.z = currentZ + 0.7;
+        springMesh.scale.y = Math.max(0.25, 1 - charge * 0.65);
+        springMesh.position.z = (currentZ + restZ + maxPull) * 0.5 + 0.15;
         return charge;
       },
     };

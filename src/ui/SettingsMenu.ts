@@ -54,6 +54,10 @@ export class SettingsMenu {
           <input id="set-mute" type="checkbox" ${this.settings.muted ? 'checked' : ''} />
         </label>
         <label style="display:flex;justify-content:space-between;align-items:center;margin:10px 0;font-size:13px;">
+          <span>Master Volume</span>
+          <input id="set-vol" type="range" min="0" max="100" value="${Math.round(this.settings.volume * 100)}" style="width:130px;accent-color:#00f0ff;" />
+        </label>
+        <label style="display:flex;justify-content:space-between;align-items:center;margin:10px 0;font-size:13px;">
           <span>Playfield Glass Glare (G)</span>
           <input id="set-glass" type="checkbox" ${this.settings.glassEnabled ? 'checked' : ''} />
         </label>
@@ -62,6 +66,7 @@ export class SettingsMenu {
           <input id="set-bloom" type="checkbox" ${this.settings.bloomEnabled ? 'checked' : ''} />
         </label>
         <div style="margin-top:16px;display:flex;gap:8px;flex-direction:column;">
+          <button id="set-resume" style="padding:8px;background:rgba(57,255,20,0.16);border:1px solid rgba(57,255,20,0.5);color:#39ff14;border-radius:6px;font-weight:700;cursor:pointer;">Resume Game (Esc)</button>
           <button id="set-cam" style="padding:8px;background:rgba(0,240,255,0.14);border:1px solid rgba(0,240,255,0.4);color:#00f0ff;border-radius:6px;cursor:pointer;">Cycle Camera View (C)</button>
           <button id="set-reset-hs" style="padding:8px;background:rgba(255,0,170,0.14);border:1px solid rgba(255,0,170,0.45);color:#ff4dc4;border-radius:6px;cursor:pointer;">Reset High Scores</button>
         </div>
@@ -69,8 +74,13 @@ export class SettingsMenu {
     `;
 
     this.overlay.querySelector('#set-close')!.addEventListener('click', () => this.toggle());
+    this.overlay.querySelector('#set-resume')!.addEventListener('click', () => this.toggle());
     this.overlay.querySelector('#set-mute')!.addEventListener('change', (e) => {
       this.settings.muted = (e.target as HTMLInputElement).checked;
+      this.callbacks.onChange({ ...this.settings });
+    });
+    this.overlay.querySelector('#set-vol')!.addEventListener('input', (e) => {
+      this.settings.volume = Number((e.target as HTMLInputElement).value) / 100;
       this.callbacks.onChange({ ...this.settings });
     });
     this.overlay.querySelector('#set-glass')!.addEventListener('change', (e) => {

@@ -136,3 +136,178 @@ export class ParticleBurstManager {
     this.geometry.attributes.color.needsUpdate = true;
   }
 }
+
+export class BallTrailManager {
+  private readonly maxPerBall = 18;
+  private readonly maxBalls = 4;
+  private readonly trails: THREE.Vector3[][] = [];
+  private readonly geometry: THREE.BufferGeometry;
+  private readonly positions: Float32Array;
+  private readonly colors: Float32Array;
+  private readonly points: THREE.Points;
+
+  constructor(scene: THREE.Scene) {
+    const total = this.maxPerBall * this.maxBalls;
+    this.positions = new Float32Array(total * 3);
+    this.colors = new Float32Array(total * 3);
+
+    this.geometry = new THREE.BufferGeometry();
+    this.geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3));
+    this.geometry.setAttribute('color', new THREE.BufferAttribute(this.colors, 3));
+
+    const mat = new THREE.PointsMaterial({
+      size: 0.16,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.55,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    this.points = new THREE.Points(this.geometry, mat);
+    this.points.frustumCulled = false;
+    scene.add(this.points);
+  }
+
+  public update(ballPositions: THREE.Vector3[], isMultiball: boolean): void {
+    while (this.trails.length < ballPositions.length) {
+      this.trails.push([]);
+    }
+    while (this.trails.length > ballPositions.length) {
+      this.trails.pop();
+    }
+
+    const baseColor = new THREE.Color(
+      isMultiball ? PLAYFIELD_CONFIG.colors.magenta : PLAYFIELD_CONFIG.colors.cyan
+    );
+
+    let writeIdx = 0;
+    const total = this.maxPerBall * this.maxBalls;
+
+    for (let b = 0; b < ballPositions.length && b < this.maxBalls; b++) {
+      const trail = this.trails[b];
+      trail.unshift(ballPositions[b].clone());
+      if (trail.length > this.maxPerBall) trail.pop();
+
+      for (let i = 1; i < trail.length; i++) {
+        const p = trail[i];
+        const fade = Math.pow(1 - i / this.maxPerBall, 1.8);
+        const i3 = writeIdx * 3;
+        this.positions[i3] = p.x;
+        this.positions[i3 + 1] = p.y;
+        this.positions[i3 + 2] = p.z;
+        this.colors[i3] = baseColor.r * fade;
+        this.colors[i3 + 1] = baseColor.g * fade;
+        this.colors[i3 + 2] = baseColor.b * fade;
+        writeIdx++;
+      }
+    }
+
+    for (let i = writeIdx; i < total; i++) {
+      const i3 = i * 3;
+      this.positions[i3] = 0;
+      this.positions[i3 + 1] = -50;
+      this.positions[i3 + 2] = 0;
+    }
+
+    this.geometry.attributes.position.needsUpdate = true;
+    this.geometry.attributes.color.needsUpdate = true;
+  }
+}
+
+export interface InsertLight {
+  mat: THREE.MeshStandardMaterial;
+  baseColor: number;
+  group: 'ballSave' | 'lock' | 'rampArrow' | 'orbitArrow';
+  index: number;
+}
+
+export class PlayfieldInsertManager {
+  private readonly inserts: InsertLight[] = [];
+  private elapsed = 0;
+
+  constructor(private readonly scene: THREE.Scene) {}
+
+  public addCircleInsert(
+    x: number,
+    z: number,
+    radius: number,
+    color: number,
+    group: InsertLight['group'],
+    index = 0
+  ): void {
+    const mat = new THREE.MeshStandardMaterial({
+      color,
+      emissive: color,
+      emissiveIntensity: 0.35,
+      roughness: 0.15,
+      metalness: 0.1,
+    });
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 0.014, 24), mat);
+    mesh.position.set(x, 0.008, z);
+    this.scene.add(mesh);
+    this.inserts.push({ mat, baseColor: color, group, index });
+  }
+
+  public addChevronInsert(
+    x: number,
+    z: number,
+    rotY: number,
+    scale: number,
+    color: number,
+    group: InsertLight['group'],
+    index = 0
+  ): void {
+    const shape = new THREE.Shape();
+    shape.moveTo(0, 0.22 * scale);
+    shape.lineTo(0.16 * scale, -0.14 * scale);
+    shape.lineTo(0, -0.04 * scale);
+    shape.lineTo(-0.16 * scale, -0.14 * scale);
+    shape.closePath();
+
+    const geo = new THREE.ShapeGeometry(shape);
+    geo.rotateX(-Math.PI / 2);
+
+    const mat = new THREE.MeshStandardMaterial({
+      color,
+      emissive: color,
+      emissiveIntensity: 0.4,
+      roughness: 0.15,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, 0.012, z);
+    mesh.rotation.y = rotY;
+    this.scene.add(mesh);
+    this.inserts.push({ mat, baseColor: color, group, index });
+  }
+
+  public update(
+    dt: number,
+    state: { isAttract: boolean; ballSaveActive: boolean; ufoLocks: number; isMultiball: boolean }
+  ): void {
+    this.elapsed += dt;
+    for (const ins of this.inserts) {
+      let intensity = 0.25;
+      if (state.isAttract) {
+        const wave = 0.5 + 0.5 * Math.sin(this.elapsed * 4.5 - ins.index * 0.9);
+        intensity = 0.25 + wave * 2.2;
+      } else if (ins.group === 'ballSave') {
+        if (state.ballSaveActive) {
+          intensity = 0.4 + (0.5 + 0.5 * Math.sin(this.elapsed * 12.0)) * 2.6;
+        } else {
+          intensity = 0.12;
+        }
+      } else if (ins.group === 'lock') {
+        if (state.isMultiball) {
+          intensity = 0.8 + (0.5 + 0.5 * Math.sin(this.elapsed * 10.0 + ins.index)) * 2.4;
+        } else {
+          intensity = ins.index < state.ufoLocks ? 2.6 : 0.22;
+        }
+      } else if (ins.group === 'rampArrow' || ins.group === 'orbitArrow') {
+        const chase = Math.floor(this.elapsed * 4.0) % 3 === ins.index;
+        intensity = chase ? 2.3 : 0.45;
+      }
+      ins.mat.emissiveIntensity = intensity;
+    }
+  }
+}

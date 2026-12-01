@@ -4,6 +4,7 @@ import { PhysicsWorld } from './engine/PhysicsWorld';
 import { SceneManager } from './engine/SceneManager';
 import { InputManager } from './engine/InputManager';
 import { AudioManager } from './engine/AudioManager';
+import { BallTrailManager } from './engine/AssetFactory';
 import { TableBuilder } from './table/TableBuilder';
 import { PLAYFIELD_CONFIG } from './table/PlayfieldConfig';
 import { RulesEngine } from './game/RulesEngine';
@@ -29,6 +30,7 @@ async function bootstrap(): Promise<void> {
   const sceneManager = new SceneManager(container);
   const input = new InputManager();
   const audio = new AudioManager();
+  const ballTrails = new BallTrailManager(sceneManager.scene);
   const dmd = new HoloDmd(container);
   dmd.setHighScores(SaveSystem.loadHighScores());
 
@@ -174,6 +176,8 @@ async function bootstrap(): Promise<void> {
     tableRef.ufo.setLockedBallsVisual(0);
     rules.startNewGame(playerCount);
     spawnBall();
+    audio.startMusic();
+    audio.setMultiballMusic(false);
     audio.playPlunger();
   };
 
@@ -376,6 +380,9 @@ async function bootstrap(): Promise<void> {
         removeBall(entity);
 
         const outcome = rules.onBallDrained(balls.length, isTilted);
+        if (outcome === 'nextBall' || outcome === 'gameOver') {
+          audio.playDrain();
+        }
         if (outcome === 'nextBall') {
           tiltMeter = 0;
           isTilted = false;
@@ -388,17 +395,27 @@ async function bootstrap(): Promise<void> {
         }
       }
 
+      audio.setMultiballMusic(rules.phase === 'multiball');
       rules.update(dt);
     }
 
-    // Sync ball visuals
+    // Sync ball visuals & energy trails
+    const trailPositions: THREE.Vector3[] = [];
     for (const b of balls) {
       const pos = b.body.translation();
       const rot = b.body.rotation();
       b.mesh.position.set(pos.x, pos.y, pos.z);
       b.mesh.quaternion.set(rot.x, rot.y, rot.z, rot.w);
+      trailPositions.push(b.mesh.position);
     }
+    ballTrails.update(trailPositions, rules.phase === 'multiball');
 
+    tableRef.inserts.update(dt, {
+      isAttract: rules.phase === 'attract' || rules.phase === 'gameOver',
+      ballSaveActive: rules.isBallSaveActive(),
+      ufoLocks: rules.activePlayer?.ufoLocks ?? 0,
+      isMultiball: rules.phase === 'multiball',
+    });
     tableRef.updateVisuals(dt);
     const followTarget = balls[0]?.body.translation();
     sceneManager.update(dt, followTarget);
@@ -419,7 +436,8 @@ async function bootstrap(): Promise<void> {
       rules.players,
       rules.isBallSaveActive(),
       currentFps,
-      sceneManager.getCameraMode().toUpperCase()
+      sceneManager.getCameraMode().toUpperCase(),
+      tableRef.plunger.getChargeRatio()
     );
 
     input.endFrame();
